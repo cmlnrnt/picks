@@ -342,7 +342,7 @@
       var s = seriesOf(b.ticker), v = null;
       if (s) { var b0 = px(s, base); v = cal.map(function (d) { var x = px(s, d); return x == null || b0 == null ? null : 100 * x / b0; }); }
       return { id: b.id, name: b.name, ticker: b.ticker, bench: true, values: v };
-    });
+    }).filter(function (b) { return b.id !== "cac40"; });  // seul le CAC Mid & Small sert de référence
 
     var analysts = p.analysts.map(function (a, idx) {
       var units = {}, cash = 100, prevKey = null, values = [];
@@ -658,13 +658,12 @@
 
   function renderHome(m) {
     $("history").querySelector("tbody").innerHTML = historyHtml(movements(null), true);
-    var rows = ranked(m), lead = rows[0], mb = mainBench(m), c40 = benchRet(m, "cac40");
+    var rows = ranked(m), lead = rows[0], mb = mainBench(m);
     var rt = rangeText(m);
     $("headline").textContent = lead ? lead.a.name + " mène avec " + pct(lead.r) + " " + rt : "Aucun portefeuille";
     if (mb) {
       var beat = rows.filter(function (x) { return x.r > mb.r; }).length;
       var parts = [beat + " analyste" + (beat > 1 ? "s" : "") + " sur " + rows.length + " font mieux que le " + mb.name + " (" + pct(mb.r) + ")."];
-      if (c40 != null && mb.id !== "cac40") parts.push("CAC 40 : " + pct(c40) + ".");
       $("subline").textContent = parts.join(" ");
     }
     $("rank-perf-h").textContent = { "1m": "1 mois", "3m": "3 mois", s1: "S1", s2: "S2" }[S.range] || (sinceLabel() === "1er janvier" ? "YTD" : "Depuis le " + sinceLabel());

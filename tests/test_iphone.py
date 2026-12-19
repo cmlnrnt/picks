@@ -71,7 +71,7 @@ def main():
         page.wait_for_timeout(400)
         rows = page.locator("#rank tbody tr[data-id]").count()
         check(rows == 10, f"10 analystes au classement ({rows})")
-        check(page.locator("#rank tbody tr.bench").count() == 2, "CAC 40 et CAC Mid & Small dans le classement")
+        check(page.locator("#rank tbody tr.bench").count() == 1, "seul le CAC Mid & Small dans le classement")
         head = page.text_content("#headline")
         check(" mène avec " in head, f"titre-message : {head}")
         print("     sous-titre :", page.text_content("#subline"))

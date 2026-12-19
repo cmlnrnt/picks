@@ -1,6 +1,6 @@
 # Top picks des analystes
 
-App web interne qui suit au jour le jour la performance des top picks de chaque analyste de l'équipe equity research, et la compare au CAC 40 et au CAC Mid & Small. Chaque analyste l'ouvre sur son téléphone, voit le classement, et ajoute ou retire ses titres ; les modifications sont partagées avec toute l'équipe.
+App web interne qui suit au jour le jour la performance des top picks de chaque analyste de l'équipe equity research, et la compare au CAC Mid & Small. Chaque analyste l'ouvre sur son téléphone, voit le classement, et ajoute ou retire ses titres ; les modifications sont partagées avec toute l'équipe.
 
 - Une seule page HTML, CSS et JavaScript, sans framework. Graphique dessiné à la main en canvas, calculs de performance codés à la main.
 - Page générée par un script Python (`build.py`).
@@ -30,7 +30,7 @@ Quand un analyste ajoute ou retire un titre, l'app réécrit `picks.enc.json` da
 
 ### Sources de cours
 
-- Actions et CAC 40 (`^FCHI`) : Yahoo Finance.
+- Actions et CAC 40 (`^FCHI`) : Yahoo Finance. Le CAC 40 sert seulement de calendrier de bourse ; il n'est pas affiché.
 - CAC Mid & Small : Yahoo n'en donne que le cours du jour (`^MS190`). L'historique vient d'Euronext (ISIN QS0010989133).
 - Pour ajouter un autre indice (CAC Mid 60, CAC Small…), ajouter une ligne dans `benchmarks` de `scripts/seed.py` avant la mise en place.
 
