@@ -17,6 +17,7 @@
 @font-face{font-family:"Plex";src:url(fonts/plex-sans.woff2) format("woff2");font-weight:100 700;font-display:swap}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.4 "Plex",system-ui,-apple-system,"Segoe UI",sans-serif}
+#lock[hidden]{display:none}
 #lock{max-width:420px;padding:calc(env(safe-area-inset-top) + 56px) 24px 24px}
 #lock h1{font-size:26px;line-height:1.15;font-weight:700;margin:0 0 6px}
 #lock p{margin:0 0 32px;color:#5b6270;font-size:15px}
@@ -59,32 +60,69 @@ body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.4 "Plex",system-ui,-appl
         base, { name: "AES-GCM", length: 256 }, extractable, ["encrypt", "decrypt"]);
     });
   }
-  function open(key) {
-    return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(P.iv) }, key, b64(P.ct)).then(function (pt) {
-      var app = JSON.parse(td.decode(pt));
-      boot(app, key);
-    });
-  }
-  function boot(app, key) {
+  function boot(app, key, remember) {
     var st = document.createElement("style");
     st.textContent = app.css;
     document.head.appendChild(st);
     document.body.innerHTML = app.html;
     window.TP = {
       key: key, salt: P.salt, iter: P.iter, config: app.config, build: app.build,
-      lock: function () { localStorage.removeItem(KEY); location.reload(); }
+      remember: remember || null,
+      lock: function () { forget().then(function () { location.reload(); }); }
     };
     var s = document.createElement("script");
     s.textContent = app.js;
     document.body.appendChild(s);
   }
 
-  var saved = null;
-  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { saved = null; }
-  if (saved && saved.salt === P.salt) {
-    crypto.subtle.importKey("raw", b64(saved.k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
-      .then(open).catch(function () { localStorage.removeItem(KEY); });
+  /* Mémoire de la clé sur l'appareil : localStorage + IndexedDB (deux copies,
+     certains navigateurs mobiles vident l'un sans l'autre). */
+  function idb(mode, fn) {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error("no idb"));
+      var r = indexedDB.open("tp", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("k"); };
+      r.onerror = function () { rej(r.error); };
+      r.onsuccess = function () {
+        var t = r.result.transaction("k", mode), q = fn(t.objectStore("k"));
+        t.oncomplete = function () { res(q && q.result); };
+        t.onerror = t.onabort = function () { rej(t.error); };
+      };
+    });
   }
+  function recall() {
+    var v = null;
+    try { v = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { v = null; }
+    if (v && v.salt === P.salt) return Promise.resolve(v);
+    return idb("readonly", function (st) { return st.get(KEY); })
+      .then(function (x) { return x && x.salt === P.salt ? x : null; })
+      .catch(function () { return null; });
+  }
+  function remember(key) {
+    return crypto.subtle.exportKey("raw", key).then(function (raw) {
+      var v = { salt: P.salt, k: tob64(raw) }, ok = false;
+      try { localStorage.setItem(KEY, JSON.stringify(v)); ok = localStorage.getItem(KEY) !== null; } catch (e) { ok = false; }
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+      return idb("readwrite", function (st) { st.put(v, KEY); }).then(function () { return true; }, function () { return ok; });
+    }).catch(function () { return false; });
+  }
+  function forget() {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    return idb("readwrite", function (st) { st.delete(KEY); }).catch(function () {});
+  }
+
+  var lock = document.getElementById("lock");
+  lock.hidden = true;   // on vérifie d'abord la clé mémorisée, sans faire clignoter le formulaire
+  recall().then(function (v) {
+    if (!v) { lock.hidden = false; return; }
+    return crypto.subtle.importKey("raw", b64(v.k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
+      .then(function (key) {
+        return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(P.iv) }, key, b64(P.ct)).then(function (pt) {
+          boot(JSON.parse(td.decode(pt)), key, Promise.resolve(true));
+        });
+      })
+      .catch(function () { forget(); lock.hidden = false; });
+  });
 
   var f = document.getElementById("f"), err = document.getElementById("err"), go = document.getElementById("go");
   f.addEventListener("submit", function (e) {
@@ -92,12 +130,9 @@ body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.4 "Plex",system-ui,-appl
     var pw = document.getElementById("pw").value, rm = document.getElementById("rm").checked;
     err.textContent = ""; go.disabled = true; go.textContent = "Ouverture…";
     derive(pw, true).then(function (key) {
-      return open(key).then(function () {
-        if (rm) return crypto.subtle.exportKey("raw", key).then(function (raw) {
-          localStorage.setItem(KEY, JSON.stringify({ salt: P.salt, k: tob64(raw) }));
-          // Demande au navigateur de ne pas effacer ce stockage quand l'appareil manque de place.
-          if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
-        });
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(P.iv) }, key, b64(P.ct)).then(function (pt) {
+        var app = JSON.parse(td.decode(pt));
+        boot(app, key, rm ? remember(key) : null);
       });
     }).catch(function () {
       go.disabled = false; go.textContent = "Ouvrir";

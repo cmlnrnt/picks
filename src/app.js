@@ -747,6 +747,11 @@
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") load(true); });
   setInterval(function () { if (document.visibilityState === "visible" && !S.busy) load(true); }, 5 * 60 * 1000);
 
+  if (TP.remember) TP.remember.then(function (ok) {
+    if (ok) return;
+    $("notice").hidden = false;
+    $("notice").textContent = "Ce navigateur n'a pas pu garder la connexion : le mot de passe sera redemandé. Évitez la navigation privée et les navigateurs intégrés (Teams, WhatsApp, Outlook) ; ouvrez le lien dans Safari ou Chrome.";
+  });
   if (!REMOTE) {
     $("notice").hidden = false;
     $("notice").textContent = "Mode local : les modifications restent sur cet appareil tant que la synchronisation GitHub n'est pas configurée.";
