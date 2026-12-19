@@ -1,0 +1,4 @@
+.cache-plex.ttf
+__pycache__/
+*.tmp
+tests/out/

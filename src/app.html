@@ -1,0 +1,107 @@
+<div class="app">
+  <header class="top">
+    <div class="top-row">
+      <p class="brand">Equity research · Top picks <span id="season"></span></p>
+      <button class="link" id="refresh" type="button">Actualiser</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <p class="notice" id="notice" hidden></p>
+  </header>
+
+  <main id="home">
+    <section class="lead">
+      <h1 id="headline">Chargement des cours…</h1>
+      <p class="sub" id="subline"></p>
+    </section>
+    <div class="layout">
+      <section class="chart-col" aria-labelledby="headline">
+        <div class="tabs" role="tablist" aria-label="Période">
+          <button role="tab" data-range="1m" type="button">1 mois</button>
+          <button role="tab" data-range="3m" type="button">3 mois</button>
+          <button role="tab" data-range="ytd" type="button" id="tab-ytd">Depuis le 1er janvier</button>
+        </div>
+        <div class="chart" id="chart-home"></div>
+        <p class="source" id="source-home"></p>
+      </section>
+      <section class="rank-col" aria-labelledby="rank-title">
+        <h2 id="rank-title">Classement</h2>
+        <table class="grid rank" id="rank">
+          <thead><tr><th class="n" scope="col">#</th><th scope="col">Analyste</th><th class="num" scope="col" id="rank-perf-h">Perf.</th><th class="num" scope="col">vs CAC M&amp;S</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="source">Touchez un nom pour voir ses titres, en ajouter ou en retirer.</p>
+        <details class="more" id="add-analyst">
+          <summary>Ajouter un analyste</summary>
+          <form class="form" id="form-analyst">
+            <label for="na-name">Nom</label>
+            <input id="na-name" required maxlength="60" autocomplete="off">
+            <label for="na-sector">Secteur couvert</label>
+            <input id="na-sector" maxlength="60" autocomplete="off">
+            <button class="primary" type="submit">Ajouter l'analyste</button>
+          </form>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <main id="analyst" hidden>
+    <button class="link back" id="back" type="button">← Classement</button>
+    <section class="lead">
+      <h1 id="a-headline"></h1>
+      <p class="sub" id="a-subline"></p>
+    </section>
+    <div class="layout">
+      <section class="chart-col">
+        <div class="tabs" role="tablist" aria-label="Période">
+          <button role="tab" data-range="1m" type="button">1 mois</button>
+          <button role="tab" data-range="3m" type="button">3 mois</button>
+          <button role="tab" data-range="ytd" type="button">Depuis le 1er janvier</button>
+        </div>
+        <div class="chart" id="chart-analyst"></div>
+        <p class="source" id="source-analyst"></p>
+      </section>
+      <section class="rank-col">
+        <h2>Titres en portefeuille</h2>
+        <table class="grid picks" id="a-picks">
+          <thead><tr><th scope="col">Titre</th><th class="num" scope="col">Entrée</th><th class="num" scope="col">Perf.</th></tr></thead>
+          <tbody></tbody>
+        </table>
+
+        <h2 class="gap">Ajouter un titre</h2>
+        <form class="form" id="form-add">
+          <label for="add-q">Société ou ticker Yahoo Finance</label>
+          <input id="add-q" list="stocks" required autocomplete="off" autocapitalize="characters" placeholder="Ex. Soitec ou SOI.PA">
+          <datalist id="stocks"></datalist>
+          <p class="hint" id="add-hint"></p>
+          <button class="primary" type="submit">Ajouter au portefeuille</button>
+        </form>
+
+        <div id="a-removed-wrap" hidden>
+          <h2 class="gap">Titres retirés</h2>
+          <table class="grid picks" id="a-removed">
+            <thead><tr><th scope="col">Titre</th><th class="num" scope="col">Détention</th><th class="num" scope="col">Perf.</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <details class="more gap">
+          <summary>Modifier le nom ou le secteur</summary>
+          <form class="form" id="form-rename">
+            <label for="rn-name">Nom</label>
+            <input id="rn-name" required maxlength="60" autocomplete="off">
+            <label for="rn-sector">Secteur couvert</label>
+            <input id="rn-sector" maxlength="60" autocomplete="off">
+            <button class="primary" type="submit">Enregistrer</button>
+          </form>
+        </details>
+        <label class="me"><input type="checkbox" id="a-me"> C'est mon portefeuille (repère sur ce téléphone)</label>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <p id="method">Méthode : performance en euros, cours de clôture hors dividendes. Pondération égale entre les titres à chaque ajout ou retrait, puis portefeuille laissé libre jusqu'au changement suivant. Un titre ajouté entre au cours de clôture du jour de l'ajout ; un titre retiré sort au cours de clôture du jour du retrait.</p>
+    <p><button class="link" id="lock-btn" type="button">Verrouiller sur ce téléphone</button></p>
+  </footer>
+</div>
+<div class="tip" id="tip" hidden></div>

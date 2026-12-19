@@ -1,0 +1,47 @@
+name: Construire
+
+# Reconstruit la page chiffrée (docs/index.html) avec les secrets du dépôt.
+# Au premier lancement, crée aussi les données de démonstration et télécharge les cours.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["src/**", "build.py", "scripts/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==44.0.0 pillow fonttools brotli
+      - name: Construire
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          GH_WRITE_TOKEN: ${{ secrets.GH_WRITE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -z "$APP_PASSWORD" ]; then echo "Secret APP_PASSWORD manquant (Settings > Secrets and variables > Actions)"; exit 1; fi
+          if [ ! -f docs/data/picks.enc.json ]; then python scripts/seed.py; fi
+          if [ ! -f docs/data/prices.enc.json ]; then python scripts/update_prices.py; fi
+          python build.py
+      - name: Publier
+        run: |
+          git config user.name "top-picks-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          git commit -m "Construction de l'app"
+          for i in 1 2 3; do git pull --rebase --quiet && git push && exit 0; sleep 5; done
+          exit 1

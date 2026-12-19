@@ -1,0 +1,40 @@
+name: Cours
+
+on:
+  schedule:
+    # Toutes les 15 min pendant la séance de Paris (7 h – 17 h 45 UTC couvre l'heure d'hiver et d'été), lundi à vendredi.
+    - cron: "*/15 7-17 * * 1-5"
+    # Clôture définitive.
+    - cron: "10 18 * * 1-5"
+  workflow_dispatch: {}   # bouton « Actualiser » de l'app
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==44.0.0
+      - name: Télécharger les cours
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: python scripts/update_prices.py
+      - name: Publier
+        run: |
+          git config user.name "top-picks-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/prices.enc.json
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          git commit -m "Cours $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do git pull --rebase --quiet && git push && exit 0; sleep 5; done
+          exit 1
