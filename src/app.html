@@ -42,6 +42,13 @@
             <button class="primary" type="submit">Ajouter l'analyste</button>
           </form>
         </details>
+        <details class="more" id="hist">
+          <summary>Historique des mouvements</summary>
+          <table class="grid" id="history">
+            <thead><tr><th scope="col">Date d'effet</th><th scope="col">Mouvement</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </details>
         <details class="more" id="reset">
           <summary>Repartir de zéro à une date</summary>
           <form class="form" id="form-reset">
@@ -86,6 +93,8 @@
           <label for="add-q">Nom de la société ou ticker</label>
           <input id="add-q" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ex. Soitec, Nvidia, ASML">
           <ul class="sugg" id="sugg" hidden></ul>
+          <label for="add-date">Date d'ajout</label>
+          <input id="add-date" type="date" required>
           <p class="hint" id="add-hint"></p>
           <button class="primary" id="add-btn" type="submit" disabled>Ajouter au portefeuille</button>
         </form>
@@ -97,6 +106,12 @@
             <tbody></tbody>
           </table>
         </div>
+
+        <h2 class="gap">Historique</h2>
+        <table class="grid" id="a-history">
+          <thead><tr><th scope="col">Date d'effet</th><th scope="col">Mouvement</th></tr></thead>
+          <tbody></tbody>
+        </table>
 
         <details class="more gap">
           <summary>Modifier le nom ou le secteur</summary>
@@ -126,3 +141,19 @@
   </footer>
 </div>
 <div class="tip" id="tip" hidden></div>
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <h2 id="dlg-title"></h2>
+  <p id="dlg-text"></p>
+  <div id="dlg-date-wrap" class="form" hidden>
+    <label for="dlg-date" id="dlg-date-label"></label>
+    <input id="dlg-date" type="date">
+  </div>
+  <div id="dlg-type" class="form" hidden>
+    <label for="dlg-input" id="dlg-label"></label>
+    <input id="dlg-input" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+  </div>
+  <div class="dlg-actions">
+    <button class="primary danger" id="dlg-ok" type="button"></button>
+    <button class="link" id="dlg-no" type="button">Annuler</button>
+  </div>
+</dialog>

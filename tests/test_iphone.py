@@ -113,9 +113,10 @@ def main():
 
         # Retrait avec confirmation en ligne
         page.locator("#a-picks button[data-do=ask]").first.click()
-        page.wait_for_selector("#a-picks button[data-do=rm]")
+        page.wait_for_selector("#dlg[open]")
+        check("Êtes-vous sûr" in page.text_content("#dlg-title"), "« Êtes-vous sûr ? » avant de retirer")
         page.screenshot(path=f"{OUT}/07-confirmation-retrait.png")
-        page.click("#a-picks button[data-do=rm]")
+        page.click("#dlg-ok")
         page.wait_for_timeout(500)
         check(page.locator("#a-picks tbody tr").count() == n0, "titre retiré du portefeuille actif")
         check(page.is_visible("#a-removed-wrap"), "titre retiré listé dans « Titres retirés »")

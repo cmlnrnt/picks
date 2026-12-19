@@ -117,3 +117,15 @@ details.more[open] summary::after{content:"−"}
   h1{font-size:30px}
   .layout{display:grid;grid-template-columns:7fr 5fr;gap:56px;align-items:start}
 }
+
+/* Confirmation */
+dialog#dlg{border:0;border-top:3px solid var(--down);padding:24px var(--pad) calc(env(safe-area-inset-bottom) + 20px);margin:auto auto 0;width:100%;max-width:520px;background:#fff;color:var(--ink)}
+dialog#dlg::backdrop{background:rgba(26,26,26,.45)}
+dialog#dlg h2{font-size:20px;line-height:1.2;margin:0 0 10px}
+dialog#dlg p{margin:0 0 16px;font-size:15px;color:var(--ink-2);line-height:1.4}
+dialog#dlg .form{margin-bottom:8px}
+.dlg-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}
+.dlg-actions .primary{margin-top:0}
+@media (min-width:900px){dialog#dlg{margin:auto}}
+#history td:first-child,#a-history td:first-child{width:6.5rem;white-space:nowrap;color:var(--ink-2)}
+#history .meta,#a-history .meta{font-size:13px}

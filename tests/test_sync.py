@@ -136,7 +136,8 @@ def main():
 
         # Retrait depuis B, visible par A après actualisation.
         b.locator("#a-picks tr", has_text="Schneider").locator("button[data-do=ask]").click()
-        b.click("#a-picks button[data-do=rm]")
+        b.wait_for_selector("#dlg[open]")
+        b.click("#dlg-ok")
         b.wait_for_function("document.getElementById('status').textContent.indexOf('toute l') >= 0", timeout=15000)
         a.click("#refresh")
         a.wait_for_timeout(1500)

@@ -113,6 +113,11 @@
   function setPending(list) { localStorage.setItem(LS.pending, JSON.stringify(list)); }
 
   function applyOp(p, op) {
+    // Journal des mouvements (gardé dans le fichier partagé, 1 000 dernières lignes).
+    var who = op.a && p.analysts.find(function (x) { return x.id === op.a; });
+    p.log = p.log || [];
+    p.log.push({ at: op.at || null, type: op.type, an: who ? who.name : op.name || "", t: op.ticker || "", n: op.tname || op.name || "", d: op.date || op.base || "" });
+    if (p.log.length > 1000) p.log = p.log.slice(-1000);
     if (op.type === "addAnalyst") {
       if (!p.analysts.some(function (a) { return a.id === op.id; })) {
         var used = p.analysts.map(function (x, i) { return x.slot == null ? i : x.slot; }), slot = 0;
@@ -170,7 +175,9 @@
     S.picks = p;
   }
 
-  function commit(op) {
+  function commit(op, msg) {
+    op.at = new Date().toISOString();
+    S.msg = msg || "";
     var list = pending(); list.push(op); setPending(list);
     rebuildPicks(); compute(); render();
     return flush();
@@ -184,7 +191,7 @@
       return encryptObj(S.picks).then(function (env) {
         localStorage.setItem(LS.local, JSON.stringify(env));
         S.base = clone(S.picks); setPending([]);
-        status("Enregistré sur ce téléphone.");
+        status((S.msg ? S.msg + " " : "") + "Enregistré sur ce téléphone."); S.msg = "";
         return true;
       });
     }
@@ -216,9 +223,10 @@
       var needPrices = list.some(function (op) { return op.type === "add" || op.type === "reset" || op.type === "restore"; });
       if (needPrices) {
         dispatchPrices();
-        status("Enregistré pour toute l'équipe. Cours du nouveau titre dans une à deux minutes.");
+        status((S.msg ? S.msg + " " : "") + "Enregistré pour toute l'équipe. Cours mis à jour dans une à deux minutes.");
         pollPrices(S.prices && S.prices.generatedAt);
-      } else status("Enregistré pour toute l'équipe.");
+      } else status((S.msg ? S.msg + " " : "") + "Enregistré pour toute l'équipe.");
+      S.msg = "";
       compute(); render();
       return true;
     }).catch(function (e) {
@@ -649,6 +657,7 @@
   }
 
   function renderHome(m) {
+    $("history").querySelector("tbody").innerHTML = historyHtml(movements(null), true);
     var rows = ranked(m), lead = rows[0], mb = mainBench(m), c40 = benchRet(m, "cac40");
     var rt = rangeText(m);
     $("headline").textContent = lead ? lead.a.name + " mène avec " + pct(lead.r) + " " + rt : "Aucun portefeuille";
@@ -705,8 +714,7 @@
       else right = '<td class="num">' + (removed ? dShort(k.entryDate) + " → " + dShort(k.exitDate) : dShort(k.entryDate) + '<span class="meta">' + price(k.entry, k.cur) + "</span>") + '</td><td class="num ' + cls(k.ret) + '">' + pct(k.ret) + (removed ? "" : '<span class="meta">' + price(k.exit, k.cur) + "</span>") + "</td>";
       var act = "", nm = esc(k.name || k.ticker), t = esc(k.ticker);
       if (!removed) {
-        if (S.pendingRemove === k.ticker) act = '<div class="confirm"><span>Retirer <b>' + nm + '</b> du portefeuille ? Il sort au dernier cours de clôture.</span><button class="act yes" data-do="rm" data-t="' + t + '" type="button">Oui, retirer ' + nm + '</button><button class="act" data-do="cancel" type="button">Annuler</button></div>';
-        else act = '<button class="act" data-do="ask" data-t="' + t + '" type="button">Retirer ' + nm + '</button>';
+        act = '<button class="act" data-do="ask" data-t="' + t + '" type="button">Retirer ' + nm + '</button>';
       } else {
         act = '<button class="act" data-do="restore" data-t="' + t + '" type="button">Remettre ' + nm + '</button>';
       }
@@ -718,10 +726,44 @@
     $("a-removed-wrap").hidden = !gone.length;
     $("a-removed").querySelector("tbody").innerHTML = gone.map(function (k) { return pickRow(k, true); }).join("");
     if (document.activeElement !== $("add-q") && !$("add-q").value) renderSugg();
+    $("add-date").min = S.picks.season.base; $("add-date").max = today();
+    if (!$("add-date").value) $("add-date").value = today();
+    $("a-history").querySelector("tbody").innerHTML = historyHtml(movements(a.id), false);
     if (document.activeElement !== $("rn-name")) $("rn-name").value = a.name;
     if (document.activeElement !== $("rn-sector")) $("rn-sector").value = a.sector || "";
     $("a-me").checked = S.me === a.id;
     $("del-btn").textContent = "Oui, supprimer " + a.name;
+  }
+
+  /* Historique : ajouts et retraits (d'après les dates des titres) + évènements du journal. */
+  function movements(onlyId) {
+    var p = S.picks, base = p.season.base, rows = [], log = p.log || [];
+    var recorded = function (type, an, t, d) {
+      for (var i = log.length - 1; i >= 0; i--) { var e = log[i]; if (e.type === type && e.t === t && e.d === d && e.an === an && e.at) return e.at; }
+      return null;
+    };
+    p.analysts.forEach(function (a) {
+      if (onlyId && a.id !== onlyId) return;
+      a.picks.forEach(function (k) {
+        var nm = k.name || k.ticker;
+        if (k.added > base) rows.push({ d: k.added, at: recorded("add", a.name, k.ticker, k.added), txt: "Ajout de " + nm, an: a.name });
+        if (k.removed) rows.push({ d: k.removed, at: recorded("remove", a.name, k.ticker, k.removed), txt: "Retrait de " + nm, an: a.name });
+      });
+    });
+    if (!onlyId) log.forEach(function (e) {
+      if (e.type === "removeAnalyst") rows.push({ d: (e.at || "").slice(0, 10), at: e.at, txt: "Suppression de l'analyste", an: e.an });
+      if (e.type === "addAnalyst") rows.push({ d: (e.at || "").slice(0, 10), at: e.at, txt: "Nouvel analyste", an: e.an });
+      if (e.type === "reset") rows.push({ d: e.d, at: e.at, txt: "Remise à zéro au " + dLong(e.d), an: "Toute l'équipe" });
+    });
+    rows.sort(function (x, y) { return (y.d + (y.at || "")).localeCompare(x.d + (x.at || "")); });
+    return rows;
+  }
+  function historyHtml(rows, withName) {
+    if (!rows.length) return '<tr><td colspan="2" class="meta">Aucun mouvement depuis le ' + dLong(S.picks.season.base) + ".</td></tr>";
+    return rows.slice(0, 200).map(function (r) {
+      var saisi = r.at && r.at.slice(0, 10) !== r.d ? '<span class="meta">saisi le ' + dShort(r.at.slice(0, 10)) + "</span>" : "";
+      return "<tr><td>" + (r.d ? dShort(r.d) : "") + saisi + "</td><td>" + (withName ? '<span class="nm">' + esc(r.an) + "</span><span class=\"meta\">" + esc(r.txt) + "</span>" : esc(r.txt)) + "</td></tr>";
+    }).join("");
   }
 
   function go(view, id) {
@@ -738,6 +780,43 @@
   var statusTimer = null;
   function status(t) { $("status").textContent = t; }
 
+  /* ───────── Confirmation « Êtes-vous sûr ? » ───────── */
+  function fold2(x) { return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase(); }
+  function ask(o) {
+    return new Promise(function (resolve) {
+      var dlg = $("dlg"), inp = $("dlg-input"), ok = $("dlg-ok"), no = $("dlg-no");
+      $("dlg-title").textContent = o.title;
+      $("dlg-text").textContent = o.text;
+      ok.textContent = o.confirm;
+      $("dlg-type").hidden = !o.word;
+      $("dlg-date-wrap").hidden = !o.date;
+      if (o.date) { $("dlg-date-label").textContent = o.date.label; var di = $("dlg-date"); di.min = o.date.min; di.max = o.date.max; di.value = o.date.value; }
+      if (o.word) { $("dlg-label").textContent = "Pour confirmer, tapez " + o.word; inp.value = ""; }
+      var check = function () { ok.disabled = !!o.word && fold2(inp.value) !== fold2(o.word); };
+      check();
+      var done = function (v) {
+        ok.removeEventListener("click", yes); no.removeEventListener("click", nop); inp.removeEventListener("input", check);
+        dlg.removeEventListener("cancel", nop);
+        if (dlg.open) dlg.close();
+        resolve(v);
+      };
+      var yes = function () {
+        if (ok.disabled) return;
+        var r = { ok: true };
+        if (o.date) {
+          r.date = $("dlg-date").value || o.date.value;
+          if (r.date < o.date.min || r.date > o.date.max) { $("dlg-date").focus(); return; }
+        }
+        done(r);
+      };
+      var nop = function (e) { if (e) e.preventDefault(); done(false); };
+      ok.addEventListener("click", yes); no.addEventListener("click", nop); inp.addEventListener("input", check);
+      dlg.addEventListener("cancel", nop);
+      dlg.showModal();
+      if (o.word) inp.focus(); else no.focus();
+    });
+  }
+
   /* ───────── Évènements ───────── */
   document.querySelectorAll(".tabs button").forEach(function (b) {
     b.addEventListener("click", function () { S.range = b.dataset.range; localStorage.setItem(LS.range, S.range); render(); });
@@ -751,21 +830,25 @@
 
   $("a-picks").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-do]"); if (!b) return;
-    if (b.dataset.do === "ask") { S.pendingRemove = b.dataset.t; render(); }
-    if (b.dataset.do === "cancel") { S.pendingRemove = null; render(); }
-    if (b.dataset.do === "rm") {
-      S.pendingRemove = null;
-      var a = S.picks.analysts.find(function (x) { return x.id === S.aid; });
-      var k = a && a.picks.find(function (x) { return x.ticker === b.dataset.t && !x.removed; });
-      var label = k ? k.name || k.ticker : b.dataset.t;
-      commit({ type: "remove", a: S.aid, ticker: b.dataset.t, date: today() }).then(function () {
-        status(label + " retiré. Pour annuler, touchez « Remettre » dans Titres retirés.");
-      });
-    }
+    if (b.dataset.do !== "ask") return;
+    var a = S.picks.analysts.find(function (x) { return x.id === S.aid; });
+    var k = a && a.picks.find(function (x) { return x.ticker === b.dataset.t && !x.removed; });
+    if (!k) return;
+    var label = k.name || k.ticker;
+    ask({
+      title: "Êtes-vous sûr de retirer " + label + " ?",
+      text: label + " (" + k.ticker + ") sort du portefeuille de " + a.name + " au cours de clôture de la date choisie. Sa performance jusqu'à cette date reste comptée. Vous pourrez le remettre depuis « Titres retirés ».",
+      confirm: "Oui, retirer " + label,
+      date: { label: "Date de retrait", value: today(), min: k.added > S.picks.season.base ? k.added : S.picks.season.base, max: today() }
+    }).then(function (yes) {
+      if (!yes) return;
+      commit({ type: "remove", a: S.aid, ticker: k.ticker, tname: label, date: yes.date },
+        label + " retiré au " + dLong(yes.date) + ". Pour annuler : « Remettre » dans Titres retirés.");
+    });
   });
   $("a-removed").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-do=restore]"); if (!b) return;
-    commit({ type: "restore", a: S.aid, ticker: b.dataset.t });
+    commit({ type: "restore", a: S.aid, ticker: b.dataset.t, tname: b.textContent.replace(/^Remettre /, "") }, b.textContent.replace(/^Remettre /, "") + " remis dans le portefeuille.");
   });
 
   // Suggestions : toutes les actions d'Euronext et du S&P 500 (src/stocks.json).
@@ -802,7 +885,7 @@
     if (!addSel && q.trim().length >= 2 && !res.length && !resolveStock(q)) {
       hint.innerHTML = 'Aucune action trouvée. Tapez son ticker Yahoo Finance (ex. SAP.DE) ou <a href="https://finance.yahoo.com/lookup?s=' + encodeURIComponent(q.trim()) + '" target="_blank" rel="noopener">cherchez-le sur Yahoo Finance</a>.';
       hint.className = "hint";
-    } else if (!addSel) { hint.textContent = "Entrée au cours de clôture du " + dShort(today()) + " (ou de la séance suivante)."; hint.className = "hint"; }
+    } else if (!addSel) { hint.textContent = "Entrée au cours de clôture de la date d'ajout (ou de la séance suivante)."; hint.className = "hint"; }
     else { hint.textContent = addSel[0] + " · " + addSel[2] + ". Entrée au cours de clôture du " + dShort(today()) + " (ou de la séance suivante)."; hint.className = "hint"; }
   }
   $("add-q").addEventListener("input", function () { addSel = null; renderSugg(); });
@@ -835,9 +918,10 @@
     var a = S.picks.analysts.find(function (x) { return x.id === S.aid; });
     if (a.picks.some(function (k) { return k.ticker === st.ticker && !k.removed; })) { hint.textContent = st.name + " est déjà dans ce portefeuille."; hint.className = "hint bad"; return; }
     $("add-q").value = ""; addSel = null; renderSugg(); $("add-q").blur();
-    commit({ type: "add", a: S.aid, ticker: st.ticker, name: st.name, date: today() }).then(function () {
-      status(st.name + " ajouté au portefeuille.");
-    });
+    var d = $("add-date").value || today();
+    if (d > today() || d < S.picks.season.base) { hint.textContent = "Choisissez une date entre le " + dLong(S.picks.season.base) + " et aujourd'hui."; hint.className = "hint bad"; return; }
+    commit({ type: "add", a: S.aid, ticker: st.ticker, name: st.name, tname: st.name, date: d }, st.name + " ajouté au " + dLong(d) + ".");
+    $("add-date").value = today();
   });
   $("form-rename").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -855,11 +939,20 @@
   });
   $("form-delete").addEventListener("submit", function (e) {
     e.preventDefault();
-    var id = S.aid;
-    this.closest("details").open = false;
-    go("home");
-    if (S.me === id) { S.me = null; localStorage.removeItem(LS.me); }
-    commit({ type: "removeAnalyst", a: id });
+    var id = S.aid, det = this.closest("details");
+    var a = S.picks.analysts.find(function (x) { return x.id === id; });
+    ask({
+      title: "Êtes-vous sûr de supprimer " + a.name + " ?",
+      text: a.name + " et ses titres disparaissent du classement et du graphique pour toute l'équipe.",
+      confirm: "Supprimer " + a.name,
+      word: "SUPPRIMER"
+    }).then(function (yes) {
+      if (!yes) return;
+      det.open = false;
+      go("home");
+      if (S.me === id) { S.me = null; localStorage.removeItem(LS.me); }
+      commit({ type: "removeAnalyst", a: id }, a.name + " supprimé.");
+    });
   });
   $("reset-date").max = today();
   $("reset-date").value = today();
@@ -872,12 +965,21 @@
   $("form-reset").addEventListener("submit", function (e) {
     e.preventDefault();
     var d = $("reset-date").value; if (!d) return;
-    var next = new Date(D(d).getTime() + 86400000);
-    this.closest("details").open = false;
-    commit({ type: "reset", base: d, label: String(next.getUTCFullYear()), keep: $("reset-keep").checked }).then(function () {
-      status("Nouvelle période depuis le " + dLong(d) + ". Les cours sont en cours de téléchargement.");
+    var next = new Date(D(d).getTime() + 86400000), det = this.closest("details"), keep = $("reset-keep").checked;
+    ask({
+      title: "Êtes-vous sûr de tout remettre à zéro ?",
+      text: "Toutes les performances repartent de 0 % au " + dLong(d) + ", pour les " + S.picks.analysts.length + " analystes. " + (keep ? "Les titres actuels sont conservés ; les titres retirés disparaissent." : "Tous les portefeuilles sont vidés.") + " Le classement actuel ne sera plus visible dans l'app.",
+      confirm: "Remettre à zéro",
+      word: "ZÉRO"
+    }).then(function (yes) {
+      if (!yes) return;
+      det.open = false;
+      doReset(d, next, keep);
     });
   });
+  function doReset(d, next, keep) {
+    commit({ type: "reset", base: d, label: String(next.getUTCFullYear()), keep: keep }, "Nouvelle période depuis le " + dLong(d) + ".");
+  }
   $("a-me").addEventListener("change", function () {
     S.me = this.checked ? S.aid : null;
     if (S.me) localStorage.setItem(LS.me, S.me); else localStorage.removeItem(LS.me);
