@@ -1,7 +1,7 @@
 /* Service worker : l'app s'ouvre hors ligne.
    Page et ressources : réseau d'abord, copie locale si pas de réseau.
    Les données chiffrées sont aussi gardées par l'app dans localStorage. */
-var CACHE = "topicks-d981fc5a15e9";
+var CACHE = "topicks-203785faf449";
 var CORE = ["./", "index.html", "manifest.webmanifest", "fonts/plex-sans.woff2", "icons/icon-192.png", "icons/icon-180.png", "data/picks.enc.json", "data/prices.enc.json"];
 
 self.addEventListener("install", function (e) {
