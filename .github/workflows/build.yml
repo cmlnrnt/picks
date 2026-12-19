@@ -34,7 +34,7 @@ jobs:
         run: |
           if [ -z "$APP_PASSWORD" ]; then echo "Secret APP_PASSWORD manquant (Settings > Secrets and variables > Actions)"; exit 1; fi
           if [ ! -f docs/data/picks.enc.json ]; then python scripts/seed.py; fi
-          if [ ! -f docs/data/prices.enc.json ]; then python scripts/update_prices.py; fi
+          if [ ! -f docs/data/prices.enc.json ]; then python scripts/update_prices.py || echo "Cours indisponibles pour l'instant : le workflow Cours réessaiera."; fi
           python build.py
       - name: Publier
         run: |
