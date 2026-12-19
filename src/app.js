@@ -953,7 +953,7 @@
       det.open = false;
       go("home");
       if (S.me === id) { S.me = null; localStorage.removeItem(LS.me); }
-      commit({ type: "removeAnalyst", a: id }, a.name + " supprimé.");
+      commit({ type: "removeAnalyst", a: id }, a.name + " ne fait plus partie du suivi.");
     });
   });
   $("reset-date").max = today();
