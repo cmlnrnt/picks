@@ -672,7 +672,9 @@
     cd.alt = $("headline").textContent + ". " + $("subline").textContent;
     cd.onFocus = function (id) { S.focus = S.focus === id ? null : id; renderHome(S.model); };
     chartHome.set(cd);
-    $("source-home").textContent = sourceLine(m) + " Touchez un nom sur le graphique pour isoler sa courbe.";
+    var fa = S.focus && m.analysts.find(function (a) { return a.id === S.focus; });
+    $("show-all").hidden = !fa;
+    $("source-home").textContent = sourceLine(m) + (fa ? " Seule la courbe de " + fa.name + " est en couleur. Touchez « Voir tous les analystes » ou de nouveau son nom pour revenir." : " Touchez un nom sur le graphique pour isoler sa courbe.");
 
     // Tableau : analystes et indices, triés ensemble.
     var all = rows.map(function (x) { return { kind: "a", a: x.a, r: x.r }; });
@@ -822,6 +824,7 @@
   });
   $("refresh").addEventListener("click", onRefresh);
   $("back").addEventListener("click", function () { go("home"); });
+  $("show-all").addEventListener("click", function () { S.focus = null; renderHome(S.model); });
   $("lock-btn").addEventListener("click", function () { TP.lock(); });
   $("rank").addEventListener("click", function (e) { var tr = e.target.closest("tr[data-id]"); if (tr) go("analyst", tr.dataset.id); });
   $("rank").addEventListener("keydown", function (e) { var tr = e.target.closest("tr[data-id]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go("analyst", tr.dataset.id); } });
