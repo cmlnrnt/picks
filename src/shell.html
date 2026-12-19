@@ -95,6 +95,8 @@ body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.4 "Plex",system-ui,-appl
       return open(key).then(function () {
         if (rm) return crypto.subtle.exportKey("raw", key).then(function (raw) {
           localStorage.setItem(KEY, JSON.stringify({ salt: P.salt, k: tob64(raw) }));
+          // Demande au navigateur de ne pas effacer ce stockage quand l'appareil manque de place.
+          if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
         });
       });
     }).catch(function () {
