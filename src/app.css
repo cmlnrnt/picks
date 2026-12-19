@@ -19,7 +19,9 @@ button,input{font:inherit;color:inherit}
 /* En-tête */
 .top{margin-bottom:28px}
 .top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
-.brand{margin:0;font-size:15px;font-weight:600}
+.brand{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:14px}
+.brand .logo{display:block;height:23px;width:auto}
+.brand .logo+span{padding-left:14px;border-left:1px solid var(--rule-2);line-height:20px}
 .status{margin:0;font-size:13px;color:var(--ink-2);min-height:18px}
 .notice{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
 .link{background:none;border:0;padding:10px 0;min-height:44px;cursor:pointer;color:var(--accent-ink);font-weight:600;font-size:15px}
@@ -67,9 +69,14 @@ table.grid{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums
 .grid tr.bench td{color:var(--ink-2)}
 .grid tr.bench .nm{font-weight:400}
 .grid tr.me .nm::after{content:" · moi";font-weight:400;color:var(--ink-2)}
+.grid .go{width:18px;padding-left:8px;text-align:right;color:var(--ink-2);font-size:20px;line-height:1;vertical-align:middle}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.primary.danger{background:var(--down)}
 .up{color:var(--up)} .down{color:var(--down)}
 .grid .act{background:none;border:0;padding:6px 0 0;color:var(--accent-ink);font-size:13px;font-weight:600;cursor:pointer;min-height:32px}
-.grid .confirm{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:6px;font-size:13px}
+.grid .confirm{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-top:8px;font-size:14px;max-width:22rem}
+.grid .confirm span{flex-basis:100%;color:var(--ink)}
+.grid .confirm .act{font-size:14px;min-height:40px}
 .grid .confirm .yes{color:var(--down)}
 .grid .warn{display:block;font-size:13px;color:var(--down);margin-top:2px}
 
@@ -80,6 +87,14 @@ table.grid{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums
 .form input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .hint{margin:0;font-size:13px;color:var(--ink-2);min-height:18px}
 .hint.bad{color:var(--down)}
+.hint a{color:var(--accent-ink);font-weight:600}
+.sugg{list-style:none;margin:0;padding:0;border:1px solid #8a929e;border-top:0;max-width:28rem}
+.sugg li+li{border-top:1px solid var(--rule)}
+.sugg button{display:block;width:100%;text-align:left;background:#fff;border:0;padding:10px 12px;min-height:48px;cursor:pointer}
+.sugg button:active,.sugg button:focus-visible{background:#f4f6f8;outline:none}
+.sugg .nm{display:block;font-weight:600;font-size:15px}
+.sugg .meta{display:block;font-size:13px;color:var(--ink-2)}
+.form input[type=date]{width:100%;max-width:16rem;font-size:16px}
 .primary{justify-self:start;margin-top:10px;height:46px;padding:0 22px;border:0;border-radius:2px;background:var(--accent-ink);color:#fff;font-weight:600;font-size:15px;cursor:pointer}
 .primary:disabled{background:var(--ink-2)}
 details.more{margin-top:28px}

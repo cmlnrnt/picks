@@ -93,7 +93,7 @@ def main():
     except Exception:
         sys.exit("Ce mot de passe n'ouvre pas docs/data/picks.enc.json")
 
-    stocks = read("stocks.json")
+    stocks = read("stocks.json")  # régénérer avec scripts/make_stocks.py
     js = read("app.js").replace("__STOCKS__", json.dumps(json.loads(stocks), ensure_ascii=False, separators=(",", ":")))
     build_id = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M%S")
     bundle = {

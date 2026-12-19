@@ -114,8 +114,26 @@
 
   function applyOp(p, op) {
     if (op.type === "addAnalyst") {
-      if (!p.analysts.some(function (a) { return a.id === op.id; }))
-        p.analysts.push({ id: op.id, name: op.name, sector: op.sector || "", picks: [] });
+      if (!p.analysts.some(function (a) { return a.id === op.id; })) {
+        var used = p.analysts.map(function (x, i) { return x.slot == null ? i : x.slot; }), slot = 0;
+        while (used.indexOf(slot) >= 0) slot++;
+        p.analysts.push({ id: op.id, name: op.name, sector: op.sector || "", picks: [], slot: slot });
+      }
+      return;
+    }
+    if (op.type === "reset") {
+      p.season = { label: op.label, base: op.base };
+      p.analysts.forEach(function (x) {
+        x.picks = op.keep ? x.picks.filter(function (k) { return !k.removed; }).map(function (k) {
+          return { ticker: k.ticker, name: k.name, added: op.base, removed: null };
+        }) : [];
+      });
+      return;
+    }
+    if (op.type === "removeAnalyst") {
+      // Fige la couleur de chacun avant de retirer quelqu'un : la couleur suit la personne.
+      p.analysts.forEach(function (x, i) { if (x.slot == null) x.slot = i; });
+      p.analysts = p.analysts.filter(function (x) { return x.id !== op.a; });
       return;
     }
     var a = p.analysts.find(function (x) { return x.id === op.a; });
@@ -124,6 +142,11 @@
     if (op.type === "add") {
       if (a.picks.some(function (k) { return k.ticker === op.ticker && !k.removed; })) return;
       a.picks.push({ ticker: op.ticker, name: op.name, added: op.date, removed: null });
+    }
+    if (op.type === "restore") {
+      if (a.picks.some(function (k) { return k.ticker === op.ticker && !k.removed; })) return;
+      for (var j = a.picks.length - 1; j >= 0; j--) if (a.picks[j].ticker === op.ticker && a.picks[j].removed) { a.picks[j].removed = null; break; }
+      return;
     }
     if (op.type === "remove") {
       var i = a.picks.findIndex(function (k) { return k.ticker === op.ticker && !k.removed; });
@@ -136,6 +159,9 @@
     if (op.type === "add") return "ajout " + op.ticker;
     if (op.type === "remove") return "retrait " + op.ticker;
     if (op.type === "rename") return "renommage " + op.name;
+    if (op.type === "removeAnalyst") return "suppression d'un analyste";
+    if (op.type === "restore") return "remise " + op.ticker;
+    if (op.type === "reset") return "nouvelle période au " + op.base;
     return "nouvel analyste " + op.name;
   }
   function rebuildPicks() {
@@ -187,7 +213,7 @@
       });
     };
     return attempt(0).then(function () {
-      var needPrices = list.some(function (op) { return op.type === "add"; });
+      var needPrices = list.some(function (op) { return op.type === "add" || op.type === "reset" || op.type === "restore"; });
       if (needPrices) {
         dispatchPrices();
         status("Enregistré pour toute l'équipe. Cours du nouveau titre dans une à deux minutes.");
@@ -343,7 +369,8 @@
         out.stale = !!s.stale;
         return out;
       });
-      return { id: a.id, name: a.name, sector: a.sector, color: PALETTE[idx % PALETTE.length], dashed: idx >= PALETTE.length, values: values, picks: picks };
+      var slot = a.slot == null ? idx : a.slot;
+      return { id: a.id, name: a.name, sector: a.sector, color: PALETTE[slot % PALETTE.length], dashed: slot >= PALETTE.length, values: values, picks: picks };
     });
     S.model = { cal: cal, last: last, base: base, benches: benches, analysts: analysts };
   }
@@ -363,8 +390,13 @@
   }
   function lastVal(arr) { if (!arr) return null; for (var i = arr.length - 1; i >= 0; i--) if (arr[i] != null) return arr[i]; return null; }
 
+  function sinceLabel() {
+    var b = S.picks && S.picks.season.base;
+    if (!b) return "1er janvier";
+    return b.slice(5) === "12-31" ? "1er janvier" : dShort(b);
+  }
   function rangeText(m) {
-    if (S.range === "ytd") return "depuis le 1er janvier";
+    if (S.range === "ytd") return "depuis le " + sinceLabel();
     var i0 = rangeStart(m.cal, S.range);
     return "depuis le " + dShort(m.cal[i0]);
   }
@@ -588,6 +620,7 @@
     document.querySelectorAll(".tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.range === S.range)); });
     if (!m) return;
     $("season").textContent = S.picks.season.label;
+    document.querySelectorAll('.tabs button[data-range="ytd"]').forEach(function (b) { b.textContent = "Depuis le " + sinceLabel(); });
     if (S.view === "home") renderHome(m); else renderAnalyst(m);
   }
 
@@ -601,7 +634,7 @@
       if (c40 != null && mb.id !== "cac40") parts.push("CAC 40 : " + pct(c40) + ".");
       $("subline").textContent = parts.join(" ");
     }
-    $("rank-perf-h").textContent = S.range === "ytd" ? "Depuis 1er janv." : S.range === "1m" ? "1 mois" : "3 mois";
+    $("rank-perf-h").textContent = S.range === "ytd" ? (sinceLabel() === "1er janvier" ? "Depuis 1er janv." : "Depuis le " + sinceLabel()) : S.range === "1m" ? "1 mois" : "3 mois";
     if (!chartHome) chartHome = new Chart($("chart-home"));
     var cd = chartData(m, S.focus);
     cd.alt = $("headline").textContent + ". " + $("subline").textContent;
@@ -616,11 +649,11 @@
     var rank = 0;
     $("rank").querySelector("tbody").innerHTML = all.map(function (x) {
       if (x.kind === "b") {
-        return '<tr class="bench"><td class="n"></td><td><span class="who"><span class="sw dash" style="color:' + BENCH_INK + '"></span><span class="nm">' + esc(x.b.name) + '</span></span></td><td class="num">' + pct(x.r) + '</td><td class="num"></td></tr>';
+        return '<tr class="bench"><td class="n"></td><td><span class="who"><span class="sw dash" style="color:' + BENCH_INK + '"></span><span class="nm">' + esc(x.b.name) + '</span></span></td><td class="num">' + pct(x.r) + '</td><td class="num"></td><td class="go"></td></tr>';
       }
       rank++;
       var a = x.a, n = a.picks.filter(function (k) { return !k.removed; }).length;
-      return '<tr data-id="' + esc(a.id) + '" tabindex="0" class="' + (a.id === S.me ? "me" : "") + '"><td class="n">' + rank + '</td><td><span class="who"><span class="sw' + (a.dashed ? " dash" : "") + '" style="color:' + a.color + '"></span><span><span class="nm">' + esc(a.name) + '</span><span class="meta">' + esc(a.sector || "") + (a.sector ? " · " : "") + n + " titre" + (n > 1 ? "s" : "") + '</span></span></span></td><td class="num ' + cls(x.r) + '">' + pct(x.r) + '</td><td class="num ' + cls(mb ? x.r - mb.r : null) + '">' + (mb ? pts(x.r - mb.r) : "–") + "</td></tr>";
+      return '<tr data-id="' + esc(a.id) + '" tabindex="0" class="' + (a.id === S.me ? "me" : "") + '"><td class="n">' + rank + '</td><td><span class="who"><span class="sw' + (a.dashed ? " dash" : "") + '" style="color:' + a.color + '"></span><span><span class="nm">' + esc(a.name) + '</span><span class="meta">' + esc(a.sector || "") + (a.sector ? " · " : "") + n + " titre" + (n > 1 ? "s" : "") + '</span></span></span></td><td class="num ' + cls(x.r) + '">' + pct(x.r) + '</td><td class="num ' + cls(mb ? x.r - mb.r : null) + '">' + (mb ? pts(x.r - mb.r) : "–") + '</td><td class="go" aria-hidden="true">›</td></tr>';
     }).join("");
   }
 
@@ -646,10 +679,12 @@
       if (k.error) right = '<td class="num" colspan="2"><span class="warn">' + esc(k.error) + "</span></td>";
       else if (k.waiting) right = '<td class="num" colspan="2"><span class="meta">' + esc(k.waiting) + "</span></td>";
       else right = '<td class="num">' + (removed ? dShort(k.entryDate) + " → " + dShort(k.exitDate) : dShort(k.entryDate) + '<span class="meta">' + price(k.entry, k.cur) + "</span>") + '</td><td class="num ' + cls(k.ret) + '">' + pct(k.ret) + (removed ? "" : '<span class="meta">' + price(k.exit, k.cur) + "</span>") + "</td>";
-      var act = "";
+      var act = "", nm = esc(k.name || k.ticker), t = esc(k.ticker);
       if (!removed) {
-        if (S.pendingRemove === k.ticker) act = '<div class="confirm">Retirer aujourd\'hui ? <button class="act yes" data-do="rm" data-t="' + esc(k.ticker) + '" type="button">Oui, retirer</button><button class="act" data-do="cancel" type="button">Annuler</button></div>';
-        else act = '<button class="act" data-do="ask" data-t="' + esc(k.ticker) + '" type="button">Retirer</button>';
+        if (S.pendingRemove === k.ticker) act = '<div class="confirm"><span>Retirer <b>' + nm + '</b> du portefeuille ? Il sort au dernier cours de clôture.</span><button class="act yes" data-do="rm" data-t="' + t + '" type="button">Oui, retirer ' + nm + '</button><button class="act" data-do="cancel" type="button">Annuler</button></div>';
+        else act = '<button class="act" data-do="ask" data-t="' + t + '" type="button">Retirer ' + nm + '</button>';
+      } else {
+        act = '<button class="act" data-do="restore" data-t="' + t + '" type="button">Remettre ' + nm + '</button>';
       }
       return '<tr><td><span class="nm">' + esc(k.name || k.ticker) + '</span><span class="meta">' + esc(k.ticker) + (k.stale ? " · cours non à jour" : "") + "</span>" + act + "</td>" + right + "</tr>";
     };
@@ -658,15 +693,16 @@
     var gone = a.picks.filter(function (k) { return k.removed; });
     $("a-removed-wrap").hidden = !gone.length;
     $("a-removed").querySelector("tbody").innerHTML = gone.map(function (k) { return pickRow(k, true); }).join("");
-    $("add-hint").textContent = "Entrée au cours de clôture du " + dShort(today()) + " (ou de la séance suivante).";
-    $("add-hint").className = "hint";
+    if (document.activeElement !== $("add-q") && !$("add-q").value) renderSugg();
     if (document.activeElement !== $("rn-name")) $("rn-name").value = a.name;
     if (document.activeElement !== $("rn-sector")) $("rn-sector").value = a.sector || "";
     $("a-me").checked = S.me === a.id;
+    $("del-btn").textContent = "Oui, supprimer " + a.name;
   }
 
   function go(view, id) {
     S.view = view; S.aid = id || null; S.pendingRemove = null;
+    addSel = null; $("add-q").value = "";
     $("home").hidden = view !== "home"; $("analyst").hidden = view !== "analyst";
     $("tip").hidden = true;
     if (view === "home") { if (location.hash) history.replaceState(null, "", location.pathname); }
@@ -693,11 +729,66 @@
     var b = e.target.closest("button[data-do]"); if (!b) return;
     if (b.dataset.do === "ask") { S.pendingRemove = b.dataset.t; render(); }
     if (b.dataset.do === "cancel") { S.pendingRemove = null; render(); }
-    if (b.dataset.do === "rm") { S.pendingRemove = null; commit({ type: "remove", a: S.aid, ticker: b.dataset.t, date: today() }); }
+    if (b.dataset.do === "rm") {
+      S.pendingRemove = null;
+      var a = S.picks.analysts.find(function (x) { return x.id === S.aid; });
+      var k = a && a.picks.find(function (x) { return x.ticker === b.dataset.t && !x.removed; });
+      var label = k ? k.name || k.ticker : b.dataset.t;
+      commit({ type: "remove", a: S.aid, ticker: b.dataset.t, date: today() }).then(function () {
+        status(label + " retiré. Pour annuler, touchez « Remettre » dans Titres retirés.");
+      });
+    }
+  });
+  $("a-removed").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-do=restore]"); if (!b) return;
+    commit({ type: "restore", a: S.aid, ticker: b.dataset.t });
   });
 
-  // Liste de suggestions (Euronext Paris).
-  $("stocks").innerHTML = STOCKS.map(function (s) { return '<option value="' + esc(s[1] + " · " + s[0]) + '"></option>'; }).join("");
+  // Suggestions : toutes les actions d'Euronext et du S&P 500 (src/stocks.json).
+  function fold(x) { return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  var INDEX = STOCKS.map(function (s) { return { s: s, n: fold(s[1]), t: s[0].toLowerCase() }; });
+  function suggest(q) {
+    var f = fold(q.trim()); if (f.length < 2) return [];
+    var tq = f.replace(/\s+/g, "");
+    var scored = [];
+    INDEX.forEach(function (x) {
+      var sc = -1;
+      if (x.t === tq || x.t.split(".")[0] === tq) sc = 0;
+      else if (x.n.indexOf(f) === 0) sc = 1;
+      else if ((" " + x.n).indexOf(" " + f) >= 0) sc = 2;
+      else if (x.t.indexOf(tq) === 0) sc = 3;
+      else if (x.n.indexOf(f) > 0) sc = 4;
+      if (sc >= 0) scored.push([sc, x.s]);
+    });
+    scored.sort(function (a, b) { return a[0] - b[0] || (a[1][2] === "Paris" ? -1 : 0) - (b[1][2] === "Paris" ? -1 : 0) || a[1][1].length - b[1][1].length; });
+    return scored.slice(0, 8).map(function (x) { return x[1]; });
+  }
+  var addSel = null;
+  function renderSugg() {
+    var q = $("add-q").value, list = $("sugg"), hint = $("add-hint");
+    var res = addSel ? [] : suggest(q);
+    list.innerHTML = res.map(function (s, i) {
+      return '<li><button type="button" data-i="' + i + '"><span class="nm">' + esc(s[1]) + '</span><span class="meta">' + esc(s[0]) + " · " + esc(s[2]) + "</span></button></li>";
+    }).join("");
+    list._res = res;
+    list.hidden = !res.length;
+    var btn = $("add-btn");
+    btn.textContent = addSel ? "Ajouter " + addSel[1] : "Ajouter au portefeuille";
+    btn.disabled = !addSel && !resolveStock(q);
+    if (!addSel && q.trim().length >= 2 && !res.length && !resolveStock(q)) {
+      hint.innerHTML = 'Aucune action trouvée. Tapez son ticker Yahoo Finance (ex. SAP.DE) ou <a href="https://finance.yahoo.com/lookup?s=' + encodeURIComponent(q.trim()) + '" target="_blank" rel="noopener">cherchez-le sur Yahoo Finance</a>.';
+      hint.className = "hint";
+    } else if (!addSel) { hint.textContent = "Entrée au cours de clôture du " + dShort(today()) + " (ou de la séance suivante)."; hint.className = "hint"; }
+    else { hint.textContent = addSel[0] + " · " + addSel[2] + ". Entrée au cours de clôture du " + dShort(today()) + " (ou de la séance suivante)."; hint.className = "hint"; }
+  }
+  $("add-q").addEventListener("input", function () { addSel = null; renderSugg(); });
+  $("sugg").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-i]"); if (!b) return;
+    addSel = this._res[+b.dataset.i];
+    $("add-q").value = addSel[1];
+    renderSugg();
+    $("add-btn").focus();
+  });
   function resolveStock(q) {
     q = q.trim(); if (!q) return null;
     var m = q.match(/·\s*([A-Z0-9.^\-]+)$/i);
@@ -715,12 +806,14 @@
   }
   $("form-add").addEventListener("submit", function (e) {
     e.preventDefault();
-    var st = resolveStock($("add-q").value), hint = $("add-hint");
+    var st = addSel ? { ticker: addSel[0], name: addSel[1] } : resolveStock($("add-q").value), hint = $("add-hint");
     if (!st) { hint.textContent = "Société introuvable dans la liste. Saisissez le ticker Yahoo Finance, ex. SOI.PA."; hint.className = "hint bad"; return; }
     var a = S.picks.analysts.find(function (x) { return x.id === S.aid; });
     if (a.picks.some(function (k) { return k.ticker === st.ticker && !k.removed; })) { hint.textContent = st.name + " est déjà dans ce portefeuille."; hint.className = "hint bad"; return; }
-    $("add-q").value = "";
-    commit({ type: "add", a: S.aid, ticker: st.ticker, name: st.name, date: today() });
+    $("add-q").value = ""; addSel = null; renderSugg(); $("add-q").blur();
+    commit({ type: "add", a: S.aid, ticker: st.ticker, name: st.name, date: today() }).then(function () {
+      status(st.name + " ajouté au portefeuille.");
+    });
   });
   $("form-rename").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -735,6 +828,31 @@
     commit({ type: "addAnalyst", id: id, name: name, sector: $("na-sector").value.trim() });
     $("na-name").value = ""; $("na-sector").value = ""; this.closest("details").open = false;
     go("analyst", id);
+  });
+  $("form-delete").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var id = S.aid;
+    this.closest("details").open = false;
+    go("home");
+    if (S.me === id) { S.me = null; localStorage.removeItem(LS.me); }
+    commit({ type: "removeAnalyst", a: id });
+  });
+  $("reset-date").max = today();
+  $("reset-date").value = today();
+  function resetLabel() {
+    var d = $("reset-date").value;
+    $("reset-btn").textContent = d ? "Repartir de zéro au " + dLong(d) : "Choisissez une date";
+    $("reset-btn").disabled = !d;
+  }
+  $("reset-date").addEventListener("input", resetLabel); resetLabel();
+  $("form-reset").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var d = $("reset-date").value; if (!d) return;
+    var next = new Date(D(d).getTime() + 86400000);
+    this.closest("details").open = false;
+    commit({ type: "reset", base: d, label: String(next.getUTCFullYear()), keep: $("reset-keep").checked }).then(function () {
+      status("Nouvelle période depuis le " + dLong(d) + ". Les cours sont en cours de téléchargement.");
+    });
   });
   $("a-me").addEventListener("change", function () {
     S.me = this.checked ? S.aid : null;
