@@ -375,18 +375,35 @@
     S.model = { cal: cal, last: last, base: base, benches: benches, analysts: analysts };
   }
 
+  function midYear(cal) {
+    var y = parseInt(S.picks && S.picks.season.label, 10);
+    if (!y) y = D(cal[cal.length - 1]).getUTCFullYear();
+    return y + "-06-30";
+  }
+  function lastOnOrBefore(cal, d) { var i = -1; for (var k = 0; k < cal.length; k++) if (cal[k] <= d) i = k; return i; }
+  function rangeOk(cal, range) {
+    var mid = midYear(cal);
+    if (range === "s1") return cal.length > 1 && cal[0] < mid;
+    if (range === "s2") return cal[cal.length - 1] > mid;
+    return true;
+  }
+  function rangeEnd(cal, range) {
+    if (range === "s1") return Math.max(0, lastOnOrBefore(cal, midYear(cal)));
+    return cal.length - 1;
+  }
   function rangeStart(cal, range) {
-    if (range === "ytd") return 0;
+    if (range === "ytd" || range === "s1") return 0;
+    if (range === "s2") return Math.max(0, lastOnOrBefore(cal, midYear(cal)));
     var lastD = D(cal[cal.length - 1]);
     var m = range === "1m" ? 1 : 3;
     var t = new Date(Date.UTC(lastD.getUTCFullYear(), lastD.getUTCMonth() - m, lastD.getUTCDate())).toISOString().slice(0, 10);
     var i = 0; for (var k = 0; k < cal.length; k++) if (cal[k] <= t) i = k;
     return i;
   }
-  function rebased(values, i0) {
+  function rebased(values, i0, i1) {
     if (!values) return null;
     var b = values[i0];
-    return values.slice(i0).map(function (v) { return v == null || b == null ? null : v / b - 1; });
+    return values.slice(i0, i1 == null ? undefined : i1 + 1).map(function (v) { return v == null || b == null ? null : v / b - 1; });
   }
   function lastVal(arr) { if (!arr) return null; for (var i = arr.length - 1; i >= 0; i--) if (arr[i] != null) return arr[i]; return null; }
 
@@ -396,7 +413,9 @@
     return b.slice(5) === "12-31" ? "1er janvier" : dShort(b);
   }
   function rangeText(m) {
-    if (S.range === "ytd") return "depuis le " + sinceLabel();
+    if (S.range === "ytd") return sinceLabel() === "1er janvier" ? "YTD" : "depuis le " + sinceLabel();
+    if (S.range === "s1") return "au 1er semestre" + (m.cal[m.cal.length - 1] <= midYear(m.cal) ? " (en cours)" : "");
+    if (S.range === "s2") return "au 2e semestre" + (m.cal[m.cal.length - 1] < midYear(m.cal).slice(0, 4) + "-12-31" ? " (en cours)" : "");
     var i0 = rangeStart(m.cal, S.range);
     return "depuis le " + dShort(m.cal[i0]);
   }
@@ -586,24 +605,24 @@
   var chartHome, chartAnalyst;
 
   function chartData(m, focus) {
-    var i0 = rangeStart(m.cal, S.range);
+    var i0 = rangeStart(m.cal, S.range), i1 = rangeEnd(m.cal, S.range);
     var series = m.benches.filter(function (b) { return b.values; }).map(function (b) {
-      return { id: b.id, label: b.name, bench: true, r: rebased(b.values, i0), color: BENCH_INK };
+      return { id: b.id, label: b.name, bench: true, r: rebased(b.values, i0, i1), color: BENCH_INK };
     }).concat(m.analysts.map(function (a) {
-      return { id: a.id, label: shortName(a.name), color: a.color, dashed: a.dashed, r: rebased(a.values, i0) };
+      return { id: a.id, label: shortName(a.name), color: a.color, dashed: a.dashed, r: rebased(a.values, i0, i1) };
     }));
-    return { dates: m.cal.slice(i0), series: series, focus: focus, range: S.range };
+    return { dates: m.cal.slice(i0, i1 + 1), series: series, focus: focus, range: S.range };
   }
 
   function ranked(m) {
-    var i0 = rangeStart(m.cal, S.range);
-    var rows = m.analysts.map(function (a) { return { a: a, r: lastVal(rebased(a.values, i0)) }; });
+    var i0 = rangeStart(m.cal, S.range), i1 = rangeEnd(m.cal, S.range);
+    var rows = m.analysts.map(function (a) { return { a: a, r: lastVal(rebased(a.values, i0, i1)) }; });
     rows.sort(function (x, y) { return y.r - x.r; });
     return rows;
   }
   function benchRet(m, id) {
     var b = m.benches.find(function (x) { return x.id === id; });
-    return b && b.values ? lastVal(rebased(b.values, rangeStart(m.cal, S.range))) : null;
+    return b && b.values ? lastVal(rebased(b.values, rangeStart(m.cal, S.range), rangeEnd(m.cal, S.range))) : null;
   }
   function mainBench(m) {  // l'indice de comparaison des petites et moyennes valeurs, sinon le premier
     var b = m.benches.find(function (x) { return x.id === "cacms" && x.values; }) || m.benches.find(function (x) { return x.values; });
@@ -611,8 +630,8 @@
   }
 
   function sourceLine(m) {
-    var i0 = rangeStart(m.cal, S.range);
-    return "Performance cumulée en %, base 0 au " + dLong(m.cal[i0]) + ". Indices en tirets gris. Source : " + (S.prices.source || "Yahoo Finance") + ", clôtures hors dividendes.";
+    var i0 = rangeStart(m.cal, S.range), i1 = rangeEnd(m.cal, S.range);
+    return "Performance cumulée en %, base 0 au " + dLong(m.cal[i0]) + (i1 < m.cal.length - 1 ? ", jusqu'au " + dLong(m.cal[i1]) : "") + ". Indices en tirets gris. Source : " + (S.prices.source || "Yahoo Finance") + ", clôtures hors dividendes.";
   }
 
   function render() {
@@ -620,7 +639,12 @@
     document.querySelectorAll(".tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.range === S.range)); });
     if (!m) return;
     $("season").textContent = S.picks.season.label;
-    document.querySelectorAll('.tabs button[data-range="ytd"]').forEach(function (b) { b.textContent = "Depuis le " + sinceLabel(); });
+    if (!rangeOk(m.cal, S.range)) S.range = "ytd";
+    document.querySelectorAll(".tabs button").forEach(function (b) {
+      b.disabled = !rangeOk(m.cal, b.dataset.range);
+      b.setAttribute("aria-selected", String(b.dataset.range === S.range));
+      if (b.dataset.range === "ytd") b.textContent = sinceLabel() === "1er janvier" ? "YTD" : "Depuis le " + sinceLabel();
+    });
     if (S.view === "home") renderHome(m); else renderAnalyst(m);
   }
 
@@ -634,7 +658,7 @@
       if (c40 != null && mb.id !== "cac40") parts.push("CAC 40 : " + pct(c40) + ".");
       $("subline").textContent = parts.join(" ");
     }
-    $("rank-perf-h").textContent = S.range === "ytd" ? (sinceLabel() === "1er janvier" ? "Depuis 1er janv." : "Depuis le " + sinceLabel()) : S.range === "1m" ? "1 mois" : "3 mois";
+    $("rank-perf-h").textContent = { "1m": "1 mois", "3m": "3 mois", s1: "S1", s2: "S2" }[S.range] || (sinceLabel() === "1er janvier" ? "YTD" : "Depuis le " + sinceLabel());
     if (!chartHome) chartHome = new Chart($("chart-home"));
     var cd = chartData(m, S.focus);
     cd.alt = $("headline").textContent + ". " + $("subline").textContent;
